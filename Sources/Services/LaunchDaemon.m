@@ -1,19 +1,44 @@
 #import "LaunchDaemon.h"
 #import "SharedCapture.h"
 
-static NSString *const kPlistPath = @"/Library/LaunchDaemons/com.dsh.cmcc-ledger.refresh.plist";
-static NSString *const kScriptPath = @"/var/mobile/Library/CMCCLedger/refresh.sh";
+static NSString *const kLabel = @"com.dsh.cmcc-ledger.refresh";
 
 @implementation LaunchDaemon
 
+/// RootHide / Dopamine rootless：优先 /var/jb/Library/LaunchDaemons，回退 /Library/LaunchDaemons。
++ (NSString *)launchDaemonDirectory {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray<NSString *> *candidates = @[
+        @"/var/jb/Library/LaunchDaemons",
+        @"/Library/LaunchDaemons",
+    ];
+    for (NSString *dir in candidates) {
+        if ([fm isWritableFileAtPath:dir]) {
+            return dir;
+        }
+    }
+    return @"/var/jb/Library/LaunchDaemons";
+}
+
++ (NSString *)plistPath {
+    return [[self launchDaemonDirectory] stringByAppendingPathComponent:
+                [kLabel stringByAppendingPathExtension:@"plist"]];
+}
+
++ (NSString *)scriptPath {
+    return [[SharedCapture sharedDirectory] stringByAppendingPathComponent:@"refresh.sh"];
+}
+
 + (BOOL)isInstalled {
-    return [[NSFileManager defaultManager] fileExistsAtPath:kPlistPath];
+    return [[NSFileManager defaultManager] fileExistsAtPath:[self plistPath]];
 }
 
 /// 生成重放脚本：读 sources.plist 里每个 URL，用保存的 cookie.txt 逐个 curl，
 /// 把响应体写到 captures/ 下，App 打开时解析。
+/// RootHide 环境下 curl/plutil 都在 /var/jb/usr/bin。
 + (NSString *)scriptBody {
     return @"#!/bin/sh\n"
+           "export PATH=/var/jb/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin\n"
            "DIR=/var/mobile/Library/CMCCLedger\n"
            "COOKIE=$(cat \"$DIR/cookie.txt\" 2>/dev/null)\n"
            "[ -z \"$COOKIE\" ] && exit 0\n"
@@ -28,23 +53,25 @@ static NSString *const kScriptPath = @"/var/mobile/Library/CMCCLedger/refresh.sh
 }
 
 + (BOOL)installWithError:(NSError **)error {
+    NSString *dir = [self launchDaemonDirectory];
     NSFileManager *fm = [NSFileManager defaultManager];
-    if (![fm isWritableFileAtPath:@"/Library/LaunchDaemons"]) {
+    if (![fm isWritableFileAtPath:dir]) {
         if (error) {
             *error = [NSError errorWithDomain:@"CMCCLedger" code:1
-                                     userInfo:@{NSLocalizedDescriptionKey: @"没有写入 /Library/LaunchDaemons 的权限"}];
+                                     userInfo:@{NSLocalizedDescriptionKey:
+                                         [NSString stringWithFormat:@"没有写入 %@ 的权限（需要 root 或越狱文件管理授权）", dir]}];
         }
         return NO;
     }
 
     NSString *script = [self scriptBody];
-    [script writeToFile:kScriptPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    [[NSFileManager defaultManager] setAttributes:@{NSFilePosixPermissions: @0755}
-                                     ofItemAtPath:kScriptPath error:nil];
+    [script writeToFile:[self scriptPath] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [fm setAttributes:@{NSFilePosixPermissions: @0755}
+         ofItemAtPath:[self scriptPath] error:nil];
 
     NSDictionary *plist = @{
-        @"Label": @"com.dsh.cmcc-ledger.refresh",
-        @"ProgramArguments": @[@"/bin/sh", kScriptPath],
+        @"Label": kLabel,
+        @"ProgramArguments": @[@"/bin/sh", [self scriptPath]],
         @"StartInterval": @(6 * 60 * 60),
         @"RunAtLoad": @NO,
         @"StandardOutPath": @"/var/mobile/Library/CMCCLedger/daemon.log",
@@ -57,18 +84,18 @@ static NSString *const kScriptPath = @"/var/mobile/Library/CMCCLedger/refresh.sh
     if (!data) {
         return NO;
     }
-    return [data writeToFile:kPlistPath atomically:YES];
+    return [data writeToFile:[self plistPath] atomically:YES];
 }
 
 + (BOOL)uninstallWithError:(NSError **)error {
     NSFileManager *fm = [NSFileManager defaultManager];
-    if ([fm fileExistsAtPath:kPlistPath]) {
-        if (![fm removeItemAtPath:kPlistPath error:error]) {
+    if ([fm fileExistsAtPath:[self plistPath]]) {
+        if (![fm removeItemAtPath:[self plistPath] error:error]) {
             return NO;
         }
     }
-    if ([fm fileExistsAtPath:kScriptPath]) {
-        [fm removeItemAtPath:kScriptPath error:nil];
+    if ([fm fileExistsAtPath:[self scriptPath]]) {
+        [fm removeItemAtPath:[self scriptPath] error:nil];
     }
     return YES;
 }

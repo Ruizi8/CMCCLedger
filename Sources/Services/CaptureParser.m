@@ -226,8 +226,8 @@ static RecordState DSHClassifyState(NSString *text) {
                     rawAmountKey = key;
                 }
             }
-            if ((lower containsString:@"mb") || (lower containsString:@"gb") || (lower containsString:@"flow") ||
-                (lower containsString:@"traffic") || (lower containsString:@"data")) {
+            if ([lower containsString:@"mb"] || [lower containsString:@"gb"] || [lower containsString:@"flow"] ||
+                [lower containsString:@"traffic"] || [lower containsString:@"data"]) {
                 if (trafficMB == 0) {
                     double parsed = DSHParseTrafficMB(stringValue);
                     if (parsed > 0) trafficMB = parsed;
