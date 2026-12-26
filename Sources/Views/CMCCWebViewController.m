@@ -156,6 +156,10 @@ static NSString *const kMobileSafariUA =
                                                              style:UIBarButtonItemStylePlain
                                                             target:self
                                                             action:@selector(enterAddress)];
+    UIBarButtonItem *caps = [[UIBarButtonItem alloc] initWithTitle:@"抓包"
+                                                             style:UIBarButtonItemStylePlain
+                                                            target:self
+                                                            action:@selector(showCaptures)];
     UIBarButtonItem *safari = [[UIBarButtonItem alloc] initWithTitle:@"Safari"
                                                                style:UIBarButtonItemStylePlain
                                                               target:self
@@ -163,7 +167,7 @@ static NSString *const kMobileSafariUA =
     UIBarButtonItem *flex = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
                                                                           target:nil
                                                                           action:nil];
-    self.toolbarItems = @[home, wap, addr, flex, safari];
+    self.toolbarItems = @[home, wap, addr, caps, flex, safari];
     self.navigationController.toolbarHidden = NO;
 
     [NSLayoutConstraint activateConstraints:@[
@@ -222,6 +226,37 @@ static NSString *const kMobileSafariUA =
 
 - (void)openHome { [self loadURLString:@"https://www.10086.cn/"]; }
 - (void)openWap { [self loadURLString:@"https://wap.10086.cn/"]; }
+
+- (void)showCaptures {
+    NSString *dir = [SharedCapture captureDirectory];
+    NSArray<NSString *> *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil];
+    NSMutableArray<NSString *> *jsonFiles = [NSMutableArray array];
+    for (NSString *f in files) {
+        if ([f.pathExtension isEqualToString:@"json"]) [jsonFiles addObject:f];
+    }
+    [jsonFiles sortUsingSelector:@selector(compare:)];
+    NSMutableString *text = [NSMutableString string];
+    [text appendFormat:@"目录：%@\n共 %lu 个抓取文件\n\n", dir, (unsigned long)jsonFiles.count];
+    NSInteger limit = MIN((NSInteger)jsonFiles.count, 20);
+    for (NSInteger i = jsonFiles.count - limit; i < (NSInteger)jsonFiles.count; i++) {
+        NSString *path = [dir stringByAppendingPathComponent:jsonFiles[i]];
+        NSData *data = [NSData dataWithContentsOfFile:path];
+        id root = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        NSString *url = [root isKindOfClass:[NSDictionary class]] ? root[@"url"] : @"?";
+        NSNumber *at = [root isKindOfClass:[NSDictionary class]] ? root[@"capturedAt"] : nil;
+        NSString *body = [root isKindOfClass:[NSDictionary class]] ? [root[@"body"] description] : @"";
+        NSDateFormatter *fmt = [[NSDateFormatter alloc] init];
+        fmt.dateFormat = @"HH:mm:ss";
+        NSString *when = at ? [fmt stringFromDate:[NSDate dateWithTimeIntervalSince1970:[at doubleValue]]] : @"?";
+        [text appendFormat:@"%@  %@\n%@\n\n", when, url ?: @"?",
+                                body.length > 120 ? [body substringToIndex:120] : body];
+    }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"抓包结果"
+                                                                   message:text
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
 
 - (void)enterAddress {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"打开地址"
