@@ -1,0 +1,44 @@
+name: Build CMCCLedgerHook
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'hook/**'
+      - '.github/workflows/build-hook.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Theos
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/theos
+          key: ${{ runner.os }}-roothide-theos-hook-${{ hashFiles('.github/workflows/build-hook.yml') }}
+
+      - name: Prepare RootHide Theos
+        uses: Randomblock1/theos-action@v1
+        with:
+          theos-src: https://github.com/roothide/theos
+
+      - name: Build tweak package
+        run: |
+          cd hook
+          rm -f packages/*.deb
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide
+
+      - name: List packages
+        run: ls -la hook/packages/
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CMCCLedgerHook-deb
+          path: ${{ github.workspace }}/hook/packages/*.deb
+          if-no-files-found: error
