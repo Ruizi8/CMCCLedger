@@ -3,6 +3,7 @@
 
 /// 注入脚本：在页面加载前挂 fetch / XHR，把请求信息 + 响应原文 post 给 native。
 static NSString *const kCaptureJS = @"(function(){\n"
+"  try {\n"
 "  if (window.__dshHookInstalled) return;\n"
 "  window.__dshHookInstalled = true;\n"
 "  function post(info, body) {\n"
@@ -72,11 +73,19 @@ static NSString *const kCaptureJS = @"(function(){\n"
 "    });\n"
 "    return origSend.apply(this, arguments);\n"
 "  };\n"
+"  } catch (e) {}\n"
 "})();";
+
+/// 手机 Safari 的 UA，避免 H5 识别出内嵌 WebView 后拒绝渲染。
+static NSString *const kMobileSafariUA =
+    @"Mozilla/5.0 (iPhone; CPU iPhone OS 17_3 like Mac OS X) AppleWebKit/605.1.15 "
+    @"(KHTML, like Gecko) Version/17.3 Mobile/15E148 Safari/604.1";
 
 @implementation CMCCWebViewController {
     WKWebView *_webView;
     UIProgressView *_progressView;
+    UILabel *_errorLabel;
+    NSString *_currentURL;
 }
 
 - (void)viewDidLoad {
@@ -86,6 +95,7 @@ static NSString *const kCaptureJS = @"(function(){\n"
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
     config.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
     config.preferences.javaScriptCanOpenWindowsAutomatically = YES;
+    config.defaultWebpagePreferences.allowsContentJavaScript = YES;
 
     WKUserContentController *controller = config.userContentController;
     WKUserScript *script = [[WKUserScript alloc] initWithSource:kCaptureJS
@@ -98,16 +108,45 @@ static NSString *const kCaptureJS = @"(function(){\n"
     _webView.translatesAutoresizingMaskIntoConstraints = NO;
     _webView.navigationDelegate = self;
     _webView.allowsBackForwardNavigationGestures = YES;
+    _webView.customUserAgent = kMobileSafariUA;
     [self.view addSubview:_webView];
 
     _progressView = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleBar];
     _progressView.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_progressView];
 
-    UIBarButtonItem *reload = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh
-                                                                           target:self
-                                                                           action:@selector(reloadTapped)];
-    self.navigationItem.rightBarButtonItem = reload;
+    _errorLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    _errorLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _errorLabel.numberOfLines = 0;
+    _errorLabel.textAlignment = NSTextAlignmentCenter;
+    _errorLabel.font = [UIFont systemFontOfSize:14];
+    _errorLabel.textColor = [UIColor secondaryLabelColor];
+    _errorLabel.hidden = YES;
+    [self.view addSubview:_errorLabel];
+
+    self.navigationItem.rightBarButtonItem =
+        [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh
+                                                      target:self
+                                                      action:@selector(reloadTapped)];
+
+    // 底部工具条：几个常用入口 + 打开系统 Safari
+    UIBarButtonItem *home = [[UIBarButtonItem alloc] initWithTitle:@"官网"
+                                                             style:UIBarButtonItemStylePlain
+                                                            target:self
+                                                            action:@selector(openHome)];
+    UIBarButtonItem *wap = [[UIBarButtonItem alloc] initWithTitle:@"触屏版"
+                                                            style:UIBarButtonItemStylePlain
+                                                           target:self
+                                                           action:@selector(openWap)];
+    UIBarButtonItem *safari = [[UIBarButtonItem alloc] initWithTitle:@"Safari"
+                                                               style:UIBarButtonItemStylePlain
+                                                              target:self
+                                                              action:@selector(openInSafari)];
+    UIBarButtonItem *flex = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
+                                                                          target:nil
+                                                                          action:nil];
+    self.toolbarItems = @[home, wap, flex, safari];
+    self.navigationController.toolbarHidden = NO;
 
     [NSLayoutConstraint activateConstraints:@[
         [_webView.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
@@ -117,10 +156,19 @@ static NSString *const kCaptureJS = @"(function(){\n"
         [_progressView.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
         [_progressView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_progressView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_errorLabel.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [_errorLabel.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
+        [_errorLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24],
+        [_errorLabel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24],
     ]];
 
     [_webView addObserver:self forKeyPath:@"estimatedProgress" options:NSKeyValueObservingOptionNew context:nil];
     [self loadURLString:@"https://wap.10086.cn/"];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    self.navigationController.toolbarHidden = NO;
 }
 
 - (void)dealloc {
@@ -140,14 +188,41 @@ static NSString *const kCaptureJS = @"(function(){\n"
     }
 }
 
+#pragma mark - 导航
+
 - (void)loadURLString:(NSString *)urlString {
     NSURL *url = [NSURL URLWithString:urlString];
     if (!url) return;
-    [_webView loadRequest:[NSURLRequest requestWithURL:url]];
+    _currentURL = urlString;
+    _errorLabel.hidden = YES;
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                       timeoutInterval:20.0];
+    [request setValue:kMobileSafariUA forHTTPHeaderField:@"User-Agent"];
+    [_webView loadRequest:request];
+}
+
+- (void)openHome { [self loadURLString:@"https://www.10086.cn/"]; }
+- (void)openWap { [self loadURLString:@"https://wap.10086.cn/"]; }
+
+- (void)openInSafari {
+    NSURL *url = [NSURL URLWithString:_currentURL ?: @"https://wap.10086.cn/"];
+    if (url) {
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    }
 }
 
 - (void)reloadTapped {
-    [_webView reload];
+    if (_currentURL.length > 0) {
+        [self loadURLString:_currentURL];
+    } else {
+        [_webView reload];
+    }
+}
+
+- (void)showError:(NSString *)message {
+    _errorLabel.text = message;
+    _errorLabel.hidden = (message.length == 0);
 }
 
 #pragma mark - WKScriptMessageHandler
@@ -177,12 +252,36 @@ static NSString *const kCaptureJS = @"(function(){\n"
 
 #pragma mark - WKNavigationDelegate
 
+- (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
+    [self showError:nil];
+}
+
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     self.title = webView.title.length > 0 ? webView.title : @"中国移动";
+    [self showError:nil];
+    NSLog(@"[CMCCLedger] loaded %@ title=%@", webView.URL.absoluteString, webView.title);
+}
+
+- (void)webView:(WKWebView *)webView
+    didFailProvisionalNavigation:(WKNavigation *)navigation
+                       withError:(NSError *)error {
+    NSLog(@"[CMCCLedger] provisional failure: %@", error);
+    NSString *text = [NSString stringWithFormat:@"加载失败：%@\n%@\n点右上角刷新重试，或点底部 Safari 用系统浏览器打开。",
+                                                error.localizedDescription,
+                                                _currentURL ?: @""];
+    [self showError:text];
 }
 
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
-    NSLog(@"[CMCCLedger] navigation failed: %@", error);
+    NSLog(@"[CMCCLedger] navigation failure: %@", error);
+    // -999 是用户主动取消，忽略
+    if (error.code == NSURLErrorCancelled) return;
+    [self showError:[NSString stringWithFormat:@"加载失败：%@", error.localizedDescription]];
+}
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+    NSLog(@"[CMCCLedger] web content process terminated, reloading");
+    [webView reload];
 }
 
 @end
