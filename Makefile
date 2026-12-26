@@ -20,6 +20,7 @@ after-install::
 # 把图标复制进 App bundle（stage 之后、打包之前）
 internal-application-stage_::
 	@mkdir -p "$(THEOS_STAGING_DIR)/Applications/CMCCLedger.app"
+	@cp "$(THEOS_PROJECT_DIR)/Info.plist" "$(THEOS_STAGING_DIR)/Applications/CMCCLedger.app/Info.plist"
 	@cp "$(THEOS_PROJECT_DIR)/Resources/AppIcon.png" "$(THEOS_STAGING_DIR)/Applications/CMCCLedger.app/AppIcon.png"
 
 # 保证 postinst 有可执行权限（git 不保留 +x 时兜底）
