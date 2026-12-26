@@ -1,0 +1,32 @@
+#!/bin/sh
+# 安装后把 App 注册到 SpringBoard，否则桌面不出现图标。
+# RootHide 的 bootstrap 工具在 jbroot 里，先尝试 jbroot 命令换算路径。
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+
+run_uicache() {
+    for U in "$@"; do
+        if [ -x "$U" ]; then
+            "$U" -a >/dev/null 2>&1 || true
+            return 0
+        fi
+    done
+    return 1
+}
+
+# 1) 直接用 PATH 里的 uicache（bootstrap 环境）
+if command -v uicache >/dev/null 2>&1; then
+    uicache -a >/dev/null 2>&1 || true
+fi
+
+# 2) RootHide：通过 jbroot 换算实际路径
+if command -v jbroot >/dev/null 2>&1; then
+    JB=$(jbroot / 2>/dev/null)
+    if [ -n "$JB" ] && [ -x "$JB/usr/bin/uicache" ]; then
+        "$JB/usr/bin/uicache" -a >/dev/null 2>&1 || true
+    fi
+fi
+
+# 3) 兜底常见路径
+run_uicache /var/jb/usr/bin/uicache /usr/bin/uicache /bin/uicache
+
+exit 0

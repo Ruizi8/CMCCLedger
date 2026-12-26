@@ -16,3 +16,8 @@ include $(THEOS_MAKE_PATH)/application.mk
 
 after-install::
 	install.exec "uicache -a"
+
+# 把图标复制进 App bundle（stage 之后、打包之前）
+internal-application-stage_::
+	@mkdir -p "$(THEOS_STAGING_DIR)/Applications/CMCCLedger.app"
+	@cp "$(THEOS_PROJECT_DIR)/Resources/AppIcon.png" "$(THEOS_STAGING_DIR)/Applications/CMCCLedger.app/AppIcon.png"
