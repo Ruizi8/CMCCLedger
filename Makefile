@@ -21,3 +21,7 @@ after-install::
 internal-application-stage_::
 	@mkdir -p "$(THEOS_STAGING_DIR)/Applications/CMCCLedger.app"
 	@cp "$(THEOS_PROJECT_DIR)/Resources/AppIcon.png" "$(THEOS_STAGING_DIR)/Applications/CMCCLedger.app/AppIcon.png"
+
+# 保证 postinst 有可执行权限（git 不保留 +x 时兜底）
+internal-package-check::
+	@chmod 0755 "$(THEOS_PROJECT_DIR)/layout/DEBIAN/postinst" 2>/dev/null || true
