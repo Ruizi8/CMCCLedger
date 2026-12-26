@@ -1,6 +1,6 @@
 #import "LaunchDaemon.h"
 #import "SharedCapture.h"
-#include <roothide.h>
+#import "JBRoot.h"
 
 static NSString *const kLabel = @"com.dsh.cmcc-ledger.refresh";
 
@@ -11,7 +11,7 @@ static NSString *const kLabel = @"com.dsh.cmcc-ledger.refresh";
 + (NSString *)launchDaemonDirectory {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSArray<NSString *> *candidates = @[
-        jbroot(@"/Library/LaunchDaemons"),
+        [JBRoot path:@"/Library/LaunchDaemons"] ?: @"",
         @"/Library/LaunchDaemons",
     ];
     for (NSString *dir in candidates) {
@@ -19,7 +19,7 @@ static NSString *const kLabel = @"com.dsh.cmcc-ledger.refresh";
             return dir;
         }
     }
-    return jbroot(@"/Library/LaunchDaemons");
+    return [JBRoot path:@"/Library/LaunchDaemons"] ?: @"/Library/LaunchDaemons";
 }
 
 + (NSString *)plistPath {
@@ -40,7 +40,10 @@ static NSString *const kLabel = @"com.dsh.cmcc-ledger.refresh";
 /// RootHide 的 bootstrap 以 jbroot 为默认根，脚本里的路径也用 jbroot 实际路径。
 + (NSString *)scriptBody {
     NSString *dir = [SharedCapture sharedDirectory];
-    NSString *jbrootPath = jbroot(@"/");
+    NSString *jbrootPath = [JBRoot root] ?: @"/";
+    if (![jbrootPath hasSuffix:@"/"]) {
+        jbrootPath = [jbrootPath stringByAppendingString:@"/"];
+    }
     return [NSString stringWithFormat:
         @"#!/bin/sh\n"
         "export PATH=%@usr/bin:/usr/bin:/bin:/usr/sbin:/sbin\n"

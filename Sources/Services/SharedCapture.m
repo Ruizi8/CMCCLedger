@@ -1,5 +1,5 @@
 #import "SharedCapture.h"
-#include <roothide.h>
+#import "JBRoot.h"
 
 static NSString *const kSharedBase = @"/var/mobile/Library/CMCCLedger";
 
@@ -7,7 +7,7 @@ static NSString *const kSharedBase = @"/var/mobile/Library/CMCCLedger";
 
 /// RootHide 下越狱文件在随机命名的 jbroot 里，必须经 jbroot() 换算。
 + (NSString *)sharedDirectory {
-    NSString *base = jbroot(kSharedBase);
+    NSString *base = [JBRoot path:kSharedBase] ?: kSharedBase;
     NSFileManager *fm = [NSFileManager defaultManager];
     BOOL isDir = NO;
     if ([fm fileExistsAtPath:base isDirectory:&isDir] && isDir) {
