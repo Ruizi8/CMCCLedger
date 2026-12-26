@@ -39,7 +39,7 @@
                      ? [NSString stringWithFormat:@"%.2f GB · ", record.trafficMB / 1024.0]
                      : [NSString stringWithFormat:@"%.0f MB · ", record.trafficMB];
     }
-    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@%@ · %@", amount, record.kindText, record.stateText];
+    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@%@ · %@", time, amount, record.kindText, record.stateText];
     cell.detailTextLabel.numberOfLines = 0;
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
