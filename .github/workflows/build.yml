@@ -18,15 +18,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/theos
-          key: ${{ runner.os }}-theos-${{ hashFiles('.github/workflows/build.yml') }}
+          key: ${{ runner.os }}-roothide-theos-${{ hashFiles('.github/workflows/build.yml') }}
 
-      - name: Prepare Theos
+      - name: Prepare RootHide Theos
         uses: Randomblock1/theos-action@v1
+        with:
+          theos-src: https://github.com/roothide/theos
 
       - name: Build package
         run: |
           rm -f packages/*.deb
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide
 
       - name: List packages
         run: ls -la packages/

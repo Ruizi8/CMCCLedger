@@ -1,23 +1,25 @@
 #import "LaunchDaemon.h"
 #import "SharedCapture.h"
+#include <roothide.h>
 
 static NSString *const kLabel = @"com.dsh.cmcc-ledger.refresh";
 
 @implementation LaunchDaemon
 
-/// RootHide / Dopamine rootless：优先 /var/jb/Library/LaunchDaemons，回退 /Library/LaunchDaemons。
+/// RootHide：越狱根是随机命名的 jbroot，所有越狱路径都要经 jbroot() 换算。
+/// 不再写死 /var/jb（那是 rootless 的固定路径，RootHide 上不存在）。
 + (NSString *)launchDaemonDirectory {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSArray<NSString *> *candidates = @[
-        @"/var/jb/Library/LaunchDaemons",
+        jbroot(@"/Library/LaunchDaemons"),
         @"/Library/LaunchDaemons",
     ];
     for (NSString *dir in candidates) {
-        if ([fm isWritableFileAtPath:dir]) {
+        if (dir.length > 0 && [fm isWritableFileAtPath:dir]) {
             return dir;
         }
     }
-    return @"/var/jb/Library/LaunchDaemons";
+    return jbroot(@"/Library/LaunchDaemons");
 }
 
 + (NSString *)plistPath {
@@ -35,21 +37,25 @@ static NSString *const kLabel = @"com.dsh.cmcc-ledger.refresh";
 
 /// 生成重放脚本：读 sources.plist 里每个 URL，用保存的 cookie.txt 逐个 curl，
 /// 把响应体写到 captures/ 下，App 打开时解析。
-/// RootHide 环境下 curl/plutil 都在 /var/jb/usr/bin。
+/// RootHide 的 bootstrap 以 jbroot 为默认根，脚本里的路径也用 jbroot 实际路径。
 + (NSString *)scriptBody {
-    return @"#!/bin/sh\n"
-           "export PATH=/var/jb/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin\n"
-           "DIR=/var/mobile/Library/CMCCLedger\n"
-           "COOKIE=$(cat \"$DIR/cookie.txt\" 2>/dev/null)\n"
-           "[ -z \"$COOKIE\" ] && exit 0\n"
-           "PLIST=\"$DIR/sources.plist\"\n"
-           "[ -f \"$PLIST\" ] || exit 0\n"
-           "URLS=$(plutil -p \"$PLIST\" 2>/dev/null | grep -o 'https\\?://[^\" ]*' | sort -u)\n"
-           "for u in $URLS; do\n"
-           "  out=\"$DIR/captures/daemon-$(date +%s)-$$.json\"\n"
-           "  curl -sL --max-time 20 -H \"Cookie: $COOKIE\" -H \"User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 17_3 like Mac OS X) AppleWebKit/605.1.15\" -o \"$out\" \"$u\"\n"
-           "done\n"
-           "exit 0\n";
+    NSString *dir = [SharedCapture sharedDirectory];
+    NSString *jbrootPath = jbroot(@"/");
+    return [NSString stringWithFormat:
+        @"#!/bin/sh\n"
+        "export PATH=%@usr/bin:/usr/bin:/bin:/usr/sbin:/sbin\n"
+        "DIR=%@\n"
+        "COOKIE=$(cat \"$DIR/cookie.txt\" 2>/dev/null)\n"
+        "[ -z \"$COOKIE\" ] && exit 0\n"
+        "PLIST=\"$DIR/sources.plist\"\n"
+        "[ -f \"$PLIST\" ] || exit 0\n"
+        "URLS=$(plutil -p \"$PLIST\" 2>/dev/null | grep -o 'https\\?://[^\" ]*' | sort -u)\n"
+        "for u in $URLS; do\n"
+        "  out=\"$DIR/captures/daemon-$(date +%%s)-$$.json\"\n"
+        "  curl -sL --max-time 20 -H \"Cookie: $COOKIE\" -H \"User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 17_3 like Mac OS X) AppleWebKit/605.1.15\" -o \"$out\" \"$u\"\n"
+        "done\n"
+        "exit 0\n",
+        jbrootPath, dir];
 }
 
 + (BOOL)installWithError:(NSError **)error {
@@ -59,7 +65,7 @@ static NSString *const kLabel = @"com.dsh.cmcc-ledger.refresh";
         if (error) {
             *error = [NSError errorWithDomain:@"CMCCLedger" code:1
                                      userInfo:@{NSLocalizedDescriptionKey:
-                                         [NSString stringWithFormat:@"没有写入 %@ 的权限（需要 root 或越狱文件管理授权）", dir]}];
+                                         [NSString stringWithFormat:@"没有写入 %@ 的权限", dir]}];
         }
         return NO;
     }
@@ -74,8 +80,8 @@ static NSString *const kLabel = @"com.dsh.cmcc-ledger.refresh";
         @"ProgramArguments": @[@"/bin/sh", [self scriptPath]],
         @"StartInterval": @(6 * 60 * 60),
         @"RunAtLoad": @NO,
-        @"StandardOutPath": @"/var/mobile/Library/CMCCLedger/daemon.log",
-        @"StandardErrorPath": @"/var/mobile/Library/CMCCLedger/daemon.err",
+        @"StandardOutPath": [[SharedCapture sharedDirectory] stringByAppendingPathComponent:@"daemon.log"],
+        @"StandardErrorPath": [[SharedCapture sharedDirectory] stringByAppendingPathComponent:@"daemon.err"],
     };
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:plist
                                                               format:NSPropertyListXMLFormat_v1_0

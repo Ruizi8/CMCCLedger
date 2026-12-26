@@ -2,8 +2,6 @@
 #import "CaptureParser.h"
 #import "SharedCapture.h"
 
-static NSString *const kSharedDir = @"/var/mobile/Library/CMCCLedger";
-
 @implementation LedgerStore {
     NSMutableDictionary<NSString *, CouponRecord *> *_byID;
     NSDate *_lastSyncDate;
@@ -29,10 +27,9 @@ static NSString *const kSharedDir = @"/var/mobile/Library/CMCCLedger";
 #pragma mark - 路径
 
 - (NSString *)ledgerPath {
-    NSFileManager *fm = [NSFileManager defaultManager];
-    if ([fm isWritableFileAtPath:@"/var/mobile/Library"] ||
-        [fm createDirectoryAtPath:kSharedDir withIntermediateDirectories:YES attributes:nil error:nil]) {
-        return [kSharedDir stringByAppendingPathComponent:@"ledger.plist"];
+    NSString *dir = [SharedCapture sharedDirectory];
+    if (dir.length > 0) {
+        return [dir stringByAppendingPathComponent:@"ledger.plist"];
     }
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     return [docs stringByAppendingPathComponent:@"ledger.plist"];
