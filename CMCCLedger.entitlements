@@ -9,5 +9,43 @@
 	<true/>
 	<key>com.apple.private.security.storage.AppDataContainers</key>
 	<true/>
+
+	<!-- 关键：没有这两项，越狱安装的 App 在保留沙箱时所有网络请求都返回
+	     NSURLErrorNotConnectedToInternet (-1009) / "offline"。
+	     参考 Apelin 的 Packaging/Apelin.entitlements 注释：
+	     "held denied, every request the app makes is offline"。
+	     同时让 App 能读写自己的 Wi-Fi / 蜂窝数据策略。 -->
+	<key>com.apple.CommCenter.fine-grained</key>
+	<array>
+		<string>spi</string>
+		<string>data-allowed-write</string>
+	</array>
+
+	<!-- RootHide 下 ad-hoc 签名的二进制需要显式声明 IOKit 类，
+	     否则渲染（图标、Core Image、Metal）可能崩溃或白块。 -->
+	<key>com.apple.security.iokit-user-client-class</key>
+	<array>
+		<string>AGXCommandQueue</string>
+		<string>AGXDevice</string>
+		<string>AGXDeviceUserClient</string>
+		<string>AGXSharedUserClient</string>
+		<string>AGXGLContext</string>
+		<string>IOAccelerator</string>
+		<string>IOAccelContext</string>
+		<string>IOAccelContext2</string>
+		<string>IOAccelDevice</string>
+		<string>IOAccelDevice2</string>
+		<string>IOAccelSharedUserClient</string>
+		<string>IOAccelSharedUserClient2</string>
+		<string>IOAccelSubmitter2</string>
+		<string>IOGPUDeviceUserClient</string>
+		<string>IOSurfaceRootUserClient</string>
+		<string>IOSurfaceAcceleratorClient</string>
+		<string>IOMobileFramebufferUserClient</string>
+		<string>AppleJPEGDriverUserClient</string>
+		<string>H11ANEInDirectPathClient</string>
+		<string>IOHIDLibUserClient</string>
+		<string>IOHIDEventServiceFastPathUserClient</string>
+	</array>
 </dict>
 </plist>
