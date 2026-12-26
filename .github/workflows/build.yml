@@ -33,6 +33,10 @@ jobs:
       - name: List packages
         run: ls -la packages/
 
+      - name: Inspect package contents
+        run: |
+          dpkg-deb -c packages/*.deb
+
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
