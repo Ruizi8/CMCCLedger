@@ -1,6 +1,6 @@
 Package: com.dsh.cmcc-ledger
 Name: CMCCLedger
-Version: 1.0.9
+Version: 1.0.10
 Architecture: iphoneos-arm64e
 Description: 中国移动话费券/流量领取账本
 Maintainer: Ruizi

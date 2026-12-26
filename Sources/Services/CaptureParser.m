@@ -37,7 +37,23 @@ static BOOL DSHLooksLikeRecordDictionary(NSDictionary *dict) {
         if (DSHContainsAny(key, kIDKeys())) hasID = YES;
         if (DSHContainsAny(key, kAmountKeys())) hasAmount = YES;
     }
-    return (hasName && hasState) || (hasName && hasAmount) || (hasID && hasName);
+    // 必须同时有名称和状态/金额；仅 id+title 的新闻条目不算。
+    if (hasName && (hasState || hasAmount)) return YES;
+    if (hasID && hasName && hasState) return YES;
+    return NO;
+}
+
+/// 记录文本必须带卡券/流量语义，排除新闻、公告、菜单等。
+static BOOL DSHLooksLikeBenefit(NSString *name) {
+    if (name.length == 0) return NO;
+    NSString *lower = name.lowercaseString;
+    NSArray<NSString *> *keys = @[@"券", @"权益", @"流量", @"话费", @"充值", @"红包", @"礼包",
+                                  @"优惠", @"折扣", @"立减", @"话费券", @"流量包", @"流量券",
+                                  @"coupon", @"voucher", @"流量包", @"积分"];
+    for (NSString *k in keys) {
+        if ([lower containsString:k]) return YES;
+    }
+    return NO;
 }
 
 static NSDate *DSHParseDate(id value) {
@@ -108,13 +124,13 @@ static double DSHParseAmountFen(NSString *rawValue, NSString *key) {
 static double DSHParseTrafficMB(NSString *rawValue) {
     if (rawValue.length == 0) return 0;
     NSString *upper = rawValue.uppercaseString;
-    NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:@"[0-9]+(?:\\.[0-9]+)?" options:0 error:nil];
-    NSTextCheckingResult *match = [regex firstMatchInString:rawValue options:0 range:NSMakeRange(0, rawValue.length)];
+    // 必须带流量单位，否则不认（避免把 "5G-A" 当 5GB）
+    NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:@"([0-9]+(?:\\.[0-9]+)?)\\s*(GB|G|MB|M)(?![A-Z0-9])" options:NSRegularExpressionCaseInsensitive error:nil];
+    NSTextCheckingResult *match = [regex firstMatchInString:upper options:0 range:NSMakeRange(0, upper.length)];
     if (!match) return 0;
-    double number = [[rawValue substringWithRange:match.range] doubleValue];
-    if ([upper containsString:@"GB"] || [upper containsString:@"G"]) {
-        if (![upper containsString:@"MB"]) return number * 1024.0;
-    }
+    double number = [[upper substringWithRange:[match rangeAtIndex:1]] doubleValue];
+    NSString *unit = [upper substringWithRange:[match rangeAtIndex:2]];
+    if ([unit isEqualToString:@"GB"] || [unit isEqualToString:@"G"]) return number * 1024.0;
     return number; // MB
 }
 
@@ -237,6 +253,9 @@ static RecordState DSHClassifyState(NSString *text) {
     }
 
     if (name.length == 0 && identifier.length == 0) {
+        return nil;
+    }
+    if (!DSHLooksLikeBenefit(name ?: @"")) {
         return nil;
     }
 

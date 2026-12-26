@@ -237,6 +237,14 @@
     [_byID removeAllObjects];
     _lastSyncDate = nil;
     [[NSFileManager defaultManager] removeItemAtPath:[self ledgerPath] error:nil];
+    // 同时清掉抓取文件，避免旧的垃圾数据被重新解析回来。
+    NSString *dir = [self captureDir];
+    NSArray<NSString *> *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil];
+    for (NSString *f in files) {
+        if ([f.pathExtension isEqualToString:@"json"] || [f.pathExtension isEqualToString:@"done"]) {
+            [[NSFileManager defaultManager] removeItemAtPath:[dir stringByAppendingPathComponent:f] error:nil];
+        }
+    }
 }
 
 @end

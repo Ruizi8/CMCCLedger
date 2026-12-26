@@ -1,6 +1,6 @@
 Package: com.dsh.cmcc-ledger-hook
 Name: CMCCLedgerHook
-Version: 1.0.0
+Version: 1.0.1
 Architecture: iphoneos-arm64e
 Description: 中国移动 App 卡券/权益接口采集（配合 CMCCLedger 使用）
 Maintainer: Ruizi

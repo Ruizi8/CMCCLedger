@@ -44,6 +44,20 @@ static BOOL CMCCWriteCapture(NSString *url, NSString *body) {
 }
 
 /// 判断 JSON 里是否出现卡券/权益相关关键词。
+/// 明确的卡券语义关键词（比原来的宽泛匹配严格得多）。
+static BOOL CMCCIsCouponText(NSString *text) {
+    if (text.length == 0) return NO;
+    NSString *lower = text.lowercaseString;
+    // 排除新闻/公告/菜单类
+    NSArray<NSString *> *deny = @[@"新闻", @"公告", @"升级", @"头条", @"资讯", @"要闻", @"专题", @"视频", @"图集"];
+    for (NSString *d in deny) if ([lower containsString:d]) return NO;
+    NSArray<NSString *> *keys = @[@"coupon", @"voucher", @"cardlist", @"couponlist", @"mycoupon",
+                                  @"卡券", @"话费券", @"流量券", @"流量包", @"优惠券", @"权益",
+                                  @"领券", @"兑换券", @"红包"];
+    for (NSString *k in keys) if ([lower containsString:k]) return YES;
+    return NO;
+}
+
 static BOOL CMCCLooksInteresting(id object, NSInteger depth) {
     if (depth > 6 || object == nil) return NO;
     if ([object isKindOfClass:[NSDictionary class]]) {
@@ -77,9 +91,9 @@ static NSString *CMCCURLString(id object) {
 + (id)JSONObjectWithData:(NSData *)data options:(NSJSONReadingOptions)opt error:(NSError **)error {
     id result = %orig;
     @try {
-        if (result && CMCCLooksInteresting(result, 0)) {
+        if (result) {
             NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-            if (text.length > 0) {
+            if (text.length > 0 && CMCCIsCouponText(text)) {
                 CMCCWriteCapture(@"cmccapp://json", text);
             }
         }
@@ -99,11 +113,7 @@ static NSString *CMCCURLString(id object) {
             if (data.length > 0 && !error) {
                 NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
                 if (text.length > 0) {
-                    NSString *lower = text.lowercaseString;
-                    BOOL interesting = [lower containsString:@"coupon"] || [lower containsString:@"voucher"] ||
-                                       [lower containsString:@"权益"] || [lower containsString:@"卡券"] ||
-                                       [lower containsString:@"话费券"] || [lower containsString:@"流量券"];
-                    if (interesting) CMCCWriteCapture(url, text);
+                    if (CMCCIsCouponText(text)) CMCCWriteCapture(url, text);
                 }
             }
         } @catch (NSException *e) {}
@@ -120,11 +130,7 @@ static NSString *CMCCURLString(id object) {
             if (data.length > 0 && !error) {
                 NSString *text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
                 if (text.length > 0) {
-                    NSString *lower = text.lowercaseString;
-                    BOOL interesting = [lower containsString:@"coupon"] || [lower containsString:@"voucher"] ||
-                                       [lower containsString:@"权益"] || [lower containsString:@"卡券"] ||
-                                       [lower containsString:@"话费券"] || [lower containsString:@"流量券"];
-                    if (interesting) CMCCWriteCapture(urlString, text);
+                    if (CMCCIsCouponText(text)) CMCCWriteCapture(urlString, text);
                 }
             }
         } @catch (NSException *e) {}
