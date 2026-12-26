@@ -93,7 +93,14 @@ static NSString *const kMobileSafariUA =
     self.view.backgroundColor = [UIColor systemBackgroundColor];
 
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
-    config.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
+    // /Applications 下的系统安装没有数据容器，defaultDataStore 不可用；
+    // 没有容器时退回内存存储，否则 WebContent 进程拿不到存储而报 offline。
+    NSString *home = NSHomeDirectory() ?: @"";
+    if ([home containsString:@"/Containers/Data/Application/"]) {
+        config.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
+    } else {
+        config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
+    }
     config.preferences.javaScriptCanOpenWindowsAutomatically = YES;
     config.defaultWebpagePreferences.allowsContentJavaScript = YES;
 
@@ -138,6 +145,10 @@ static NSString *const kMobileSafariUA =
                                                             style:UIBarButtonItemStylePlain
                                                            target:self
                                                            action:@selector(openWap)];
+    UIBarButtonItem *addr = [[UIBarButtonItem alloc] initWithTitle:@"地址"
+                                                             style:UIBarButtonItemStylePlain
+                                                            target:self
+                                                            action:@selector(enterAddress)];
     UIBarButtonItem *safari = [[UIBarButtonItem alloc] initWithTitle:@"Safari"
                                                                style:UIBarButtonItemStylePlain
                                                               target:self
@@ -145,7 +156,7 @@ static NSString *const kMobileSafariUA =
     UIBarButtonItem *flex = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace
                                                                           target:nil
                                                                           action:nil];
-    self.toolbarItems = @[home, wap, flex, safari];
+    self.toolbarItems = @[home, wap, addr, flex, safari];
     self.navigationController.toolbarHidden = NO;
 
     [NSLayoutConstraint activateConstraints:@[
@@ -163,7 +174,7 @@ static NSString *const kMobileSafariUA =
     ]];
 
     [_webView addObserver:self forKeyPath:@"estimatedProgress" options:NSKeyValueObservingOptionNew context:nil];
-    [self loadURLString:@"https://touch.10086.cn/"];
+    [self loadURLString:@"https://wap.10086.cn/"];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -203,10 +214,56 @@ static NSString *const kMobileSafariUA =
 }
 
 - (void)openHome { [self loadURLString:@"https://www.10086.cn/"]; }
-- (void)openWap { [self loadURLString:@"https://touch.10086.cn/"]; }
+- (void)openWap { [self loadURLString:@"https://wap.10086.cn/"]; }
+
+- (void)enterAddress {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"打开地址"
+                                                                   message:@"输入中国移动卡券/权益页面的完整网址"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"https://...";
+        field.text = self->_currentURL ?: @"";
+        field.keyboardType = UIKeyboardTypeURL;
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"打开" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        NSString *text = alert.textFields.firstObject.text;
+        text = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (text.length > 0 && ![text hasPrefix:@"http"]) {
+            text = [@"https://" stringByAppendingString:text];
+        }
+        if (text.length > 0) [self loadURLString:text];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+/// 用原生 NSURLSession 探测网络，区分「WebView 被沙箱拦」还是「App 整体没网」。
+- (void)probeNativeNetwork:(NSString *)urlString {
+    NSURL *url = [NSURL URLWithString:urlString];
+    if (!url) return;
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url
+                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                       timeoutInterval:10.0];
+    [request setValue:kMobileSafariUA forHTTPHeaderField:@"User-Agent"];
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request
+                                     completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
+        NSString *msg;
+        if (error) {
+            msg = [NSString stringWithFormat:@"原生网络探测失败：%@ (code %ld)", error.localizedDescription, (long)error.code];
+        } else {
+            msg = [NSString stringWithFormat:@"原生网络探测成功：HTTP %ld，%lu 字节", (long)http.statusCode, (unsigned long)data.length];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self showError:[NSString stringWithFormat:@"%@\n%@\n\nWebView 错误：%@", msg, urlString, self->_errorLabel.text ?: @""]];
+        });
+    }] resume];
+}
 
 - (void)openInSafari {
-    NSURL *url = [NSURL URLWithString:_currentURL ?: @"https://touch.10086.cn/"];
+    NSURL *url = [NSURL URLWithString:_currentURL ?: @"https://wap.10086.cn/"];
     if (url) {
         [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
     }
@@ -266,10 +323,14 @@ static NSString *const kMobileSafariUA =
     didFailProvisionalNavigation:(WKNavigation *)navigation
                        withError:(NSError *)error {
     NSLog(@"[CMCCLedger] provisional failure: %@", error);
-    NSString *text = [NSString stringWithFormat:@"加载失败：%@\n%@\n点右上角刷新重试，或点底部 Safari 用系统浏览器打开。",
+    NSString *text = [NSString stringWithFormat:@"加载失败：%@\n%@\n点右上角刷新重试，或点底部 Safari 用系统浏览器打开。\n\n诊断：\nHome=%@\nBundle=%@\nDataStore=%@",
                                                 error.localizedDescription,
-                                                _currentURL ?: @""];
+                                                _currentURL ?: @"",
+                                                NSHomeDirectory() ?: @"?",
+                                                NSBundle.mainBundle.bundlePath ?: @"?",
+                                                [WKWebsiteDataStore defaultDataStore] == _webView.configuration.websiteDataStore ? @"persistent" : @"nonPersistent"];
     [self showError:text];
+    [self probeNativeNetwork:_currentURL];
 }
 
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
