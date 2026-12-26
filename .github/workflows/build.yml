@@ -1,0 +1,39 @@
+name: Build CMCCLedger
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Theos
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/theos
+          key: ${{ runner.os }}-theos-${{ hashFiles('.github/workflows/build.yml') }}
+
+      - name: Prepare Theos
+        uses: Randomblock1/theos-action@v1
+
+      - name: Build package
+        run: |
+          rm -f packages/*.deb
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+
+      - name: List packages
+        run: ls -la packages/
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CMCCLedger-deb
+          path: ${{ github.workspace }}/packages/*.deb
+          if-no-files-found: error
