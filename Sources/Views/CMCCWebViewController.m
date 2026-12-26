@@ -95,8 +95,8 @@ static NSString *const kMobileSafariUA =
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
     // /Applications 下的系统安装没有数据容器，defaultDataStore 不可用；
     // 没有容器时退回内存存储，否则 WebContent 进程拿不到存储而报 offline。
-    NSString *home = NSHomeDirectory() ?: @"";
-    if ([home containsString:@"/Containers/Data/Application/"]) {
+    NSString *homeDir = NSHomeDirectory() ?: @"";
+    if ([homeDir containsString:@"/Containers/Data/Application/"]) {
         config.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
     } else {
         config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
