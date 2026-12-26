@@ -1,5 +1,6 @@
 #import "CMCCWebViewController.h"
 #import "SharedCapture.h"
+#import "NetworkAccess.h"
 
 /// 注入脚本：在页面加载前挂 fetch / XHR，把请求信息 + 响应原文 post 给 native。
 static NSString *const kCaptureJS = @"(function(){\n"
@@ -86,11 +87,17 @@ static NSString *const kMobileSafariUA =
     UIProgressView *_progressView;
     UILabel *_errorLabel;
     NSString *_currentURL;
+    NSString *_networkNote;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor systemBackgroundColor];
+
+    // 越狱安装的 App 默认被 CoreTelephony 拒绝数据访问，所有请求报 -1009 offline。
+    // 这里把本 bundle 的蜂窝/Wi-Fi 数据策略设为 always allow。
+    _networkNote = [NetworkAccess allowNetworkAccess] ?: @"已允许（无需修改）";
+    NSLog(@"[CMCCLedger] network access: %@", _networkNote);
 
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
     // /Applications 下的系统安装没有数据容器，defaultDataStore 不可用；
@@ -323,12 +330,13 @@ static NSString *const kMobileSafariUA =
     didFailProvisionalNavigation:(WKNavigation *)navigation
                        withError:(NSError *)error {
     NSLog(@"[CMCCLedger] provisional failure: %@", error);
-    NSString *text = [NSString stringWithFormat:@"加载失败：%@\n%@\n点右上角刷新重试，或点底部 Safari 用系统浏览器打开。\n\n诊断：\nHome=%@\nBundle=%@\nDataStore=%@",
+    NSString *text = [NSString stringWithFormat:@"加载失败：%@\n%@\n点右上角刷新重试，或点底部 Safari 用系统浏览器打开。\n\n诊断：\nHome=%@\nBundle=%@\nDataStore=%@\nNet=%@",
                                                 error.localizedDescription,
                                                 _currentURL ?: @"",
                                                 NSHomeDirectory() ?: @"?",
                                                 NSBundle.mainBundle.bundlePath ?: @"?",
-                                                [WKWebsiteDataStore defaultDataStore] == _webView.configuration.websiteDataStore ? @"persistent" : @"nonPersistent"];
+                                                [WKWebsiteDataStore defaultDataStore] == _webView.configuration.websiteDataStore ? @"persistent" : @"nonPersistent",
+                                                _networkNote ?: @"?"];
     [self showError:text];
     [self probeNativeNetwork:_currentURL];
 }

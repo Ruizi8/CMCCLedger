@@ -2,6 +2,7 @@
 #import "LedgerViewController.h"
 #import "LedgerStore.h"
 #import "SourceReplayer.h"
+#import "NetworkAccess.h"
 #import <BackgroundTasks/BackgroundTasks.h>
 
 static NSString *const kRefreshTaskID = @"com.dsh.cmcc-ledger.refresh";
@@ -9,6 +10,9 @@ static NSString *const kRefreshTaskID = @"com.dsh.cmcc-ledger.refresh";
 @implementation AppDelegate
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+    // 越狱安装的 App 默认没有数据访问权限，先打开本 bundle 的网络策略。
+    NSLog(@"[CMCCLedger] network: %@", [NetworkAccess allowNetworkAccess] ?: @"already allowed");
+
     // 启动时先吃掉后台抓到的抓取文件。
     [[LedgerStore shared] ingestSharedCaptures];
 
