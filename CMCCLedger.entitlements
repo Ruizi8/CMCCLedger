@@ -2,11 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- 注意：不要加 com.apple.private.security.no-sandbox。
+	     宿主 App 一旦脱离沙箱，WKWebView 的 WebContent XPC 进程就起不来，
+	     表现就是白屏。platform-application 提权但保留沙箱，WebKit 才能工作。 -->
 	<key>platform-application</key>
-	<true/>
-	<key>com.apple.private.security.no-sandbox</key>
-	<true/>
-	<key>com.apple.private.security.storage.AppBundles</key>
 	<true/>
 	<key>com.apple.private.security.storage.AppDataContainers</key>
 	<true/>

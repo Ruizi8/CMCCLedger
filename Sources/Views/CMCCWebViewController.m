@@ -163,7 +163,7 @@ static NSString *const kMobileSafariUA =
     ]];
 
     [_webView addObserver:self forKeyPath:@"estimatedProgress" options:NSKeyValueObservingOptionNew context:nil];
-    [self loadURLString:@"https://wap.10086.cn/"];
+    [self loadURLString:@"https://touch.10086.cn/"];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -203,10 +203,10 @@ static NSString *const kMobileSafariUA =
 }
 
 - (void)openHome { [self loadURLString:@"https://www.10086.cn/"]; }
-- (void)openWap { [self loadURLString:@"https://wap.10086.cn/"]; }
+- (void)openWap { [self loadURLString:@"https://touch.10086.cn/"]; }
 
 - (void)openInSafari {
-    NSURL *url = [NSURL URLWithString:_currentURL ?: @"https://wap.10086.cn/"];
+    NSURL *url = [NSURL URLWithString:_currentURL ?: @"https://touch.10086.cn/"];
     if (url) {
         [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
     }
